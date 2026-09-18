@@ -1,0 +1,57 @@
+From: applesmc-t2-dkms
+Subject: [PATCH] applesmc: restore automatic fan control on remove
+
+applesmc_remove() tears down the sysfs nodes, the register cache and the driver
+resources without clearing the manual fan flag. The SMC keeps that setting
+until something clears it, so unloading the module with a fan in manual mode
+leaves it at its last target until the machine loses power.
+
+Clear the flag for every fan before the teardown, handling both the per-fan key
+and the single bitmask key used by models without it.
+
+--- a/drivers/hwmon/applesmc.c
++++ b/drivers/hwmon/applesmc.c
+@@ -979,10 +979,43 @@
+ 	return ret;
+ }
+ 
++/*
++ * Return the fans to firmware control. The SMC keeps a manual setting until
++ * something clears it, so an unloaded driver leaves a fan at its last manual
++ * target.
++ */
++static void applesmc_restore_fan_control(struct applesmc_device *smc)
++{
++	bool has_newkey = false;
++	char newkey[5];
++	u8 buffer[2];
++	int i, ret;
++
++	for (i = 0; i < smc->reg.fan_count; i++) {
++		scnprintf(newkey, sizeof(newkey), FAN_MANUAL_FMT, i);
++		ret = applesmc_has_key(smc, newkey, &has_newkey);
++		if (ret)
++			continue;
++
++		if (has_newkey) {
++			buffer[0] = 0;
++			applesmc_write_key(smc, newkey, buffer, 1);
++			continue;
++		}
++
++		/* Models without the per-fan key carry one bitmask for all. */
++		buffer[0] = 0;
++		buffer[1] = 0;
++		applesmc_write_key(smc, FANS_MANUAL, buffer, 2);
++		return;
++	}
++}
++
+ static void applesmc_remove(struct acpi_device *dev)
+ {
+ 	struct applesmc_device *smc = dev_get_drvdata(&dev->dev);
+ 
++	applesmc_restore_fan_control(smc);
+ 	applesmc_destroy_modules(smc);
+ 	applesmc_destroy_smcreg(smc);
+ 	applesmc_free_resources(smc);

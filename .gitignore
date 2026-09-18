@@ -1,0 +1,40 @@
+# Root-level notes stay local. Files under docs/ and upstream/ are committed,
+# since this pattern is anchored to the root.
+/*.md
+!README.md
+
+# Kernel module build output
+*.o
+*.ko
+*.mod
+*.mod.c
+*.mod.o
+*.lst
+*.symvers
+*.order
+*.a
+.*.cmd
+.*.d
+.tmp_versions/
+.module-common.o
+modules.order
+Module.symvers
+Module.markers
+
+# Local test-build scratch
+/build/
+/.build-*/
+*.log
+
+# Editor, tooling and OS
+compile_commands.json
+.cache/
+cscope.*
+tags
+TAGS
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+.DS_Store

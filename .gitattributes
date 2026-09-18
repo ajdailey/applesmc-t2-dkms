@@ -1,0 +1,13 @@
+# Linux-only deliverable: LF everywhere.
+* text=auto eol=lf
+
+# Patches are applied byte-for-byte. Exclude them from any normalization so
+# context lines with trailing whitespace survive a round trip.
+*.patch -text
+
+# Kernel source reads better with the C hunk-header heuristics.
+*.c diff=cpp
+*.h diff=cpp
+
+*.ko binary
+*.deb binary
