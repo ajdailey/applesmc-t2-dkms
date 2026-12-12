@@ -1,23 +1,27 @@
 #!/usr/bin/env bash
 # Exercise the DKMS lifecycle in a container against real Proxmox headers:
-# install, kernel upgrade, build failure, rollback. Needs docker and network.
-# Nothing here touches the host. Usage: container-test.sh [old-kver] [new-kver]
+# install, kernel upgrade, excluded kernel, build failure, rollback. Needs
+# docker and network. Nothing here touches the host.
+# Usage: container-test.sh [old-kver] [new-kver] [excluded-kver]
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 old=${1:-7.0.14-16-pve}
 new=${2:-7.0.14-17-pve}
+excl=${3:-7.3.8-1-pve}
 require_cmd docker curl
 
 step 1/2 "fetching headers"
 deb_old=$(fetch_pve_headers "$old")
 deb_new=$(fetch_pve_headers "$new")
-info "$(basename "$deb_old"), $(basename "$deb_new")"
+deb_excl=$(fetch_pve_headers "$excl")
+info "$(basename "$deb_old"), $(basename "$deb_new"), $(basename "$deb_excl")"
 
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/repo"
 cp -r "$REPO"/{dkms.conf,Makefile,src,scripts,conf} "$work/repo/"
 cp "$deb_old" "$work/old.deb"
 cp "$deb_new" "$work/new.deb"
+cp "$deb_excl" "$work/excl.deb"
 
 # The body runs inside the container. Keep it in a file: an unescaped quote
 # inside docker run -c ends the string and the rest is silently dropped.
@@ -62,6 +66,24 @@ dkms autoinstall -k "$NEW" 2>&1 | grep -E 'Autoinstall|Installing'
 ./scripts/verify.sh "$NEW" | grep -E '^\[(PASS|FAIL)\]'
 echo "[PASS] $(./scripts/verify.sh "$OLD" | grep -cE '^\[PASS\]') checks still pass on $OLD"
 
+echo; echo "### a kernel outside BUILD_EXCLUSIVE_KERNEL ###"
+dpkg -i /in/excl.deb >/dev/null 2>&1 || apt-get -qq -f install -y >/dev/null
+mk_tree "$EXCL"
+if ! out=$(dkms autoinstall -k "$EXCL" 2>&1); then
+    echo "$out"; echo "[FAIL] autoinstall failed for $EXCL"; exit 1
+fi
+grep -i exclusive <<<"$out" || true
+echo "[PASS] autoinstall for $EXCL exits 0"
+[ -e "/lib/modules/$EXCL/updates/dkms/$MOD.ko" ] \
+    && { echo "[FAIL] a module was installed for $EXCL"; exit 1; } \
+    || echo "[PASS] nothing installed for $EXCL"
+if out=$(./scripts/install.sh "$EXCL" 2>&1); then
+    echo "[FAIL] install.sh accepted $EXCL"; exit 1
+fi
+grep -q 'outside BUILD_EXCLUSIVE_KERNEL' <<<"$out" \
+    && echo "[PASS] install.sh refuses $EXCL" \
+    || { echo "$out"; echo "[FAIL] install.sh failed for another reason"; exit 1; }
+
 echo; echo "### a kernel the source cannot build against ###"
 ./scripts/uninstall.sh "$NEW" >/dev/null
 cp -r /work /broken && cd /broken
@@ -90,7 +112,7 @@ chmod +x "$work/run.sh"
 
 step 2/2 "running the lifecycle in debian:$PVE_SUITE"
 docker run --rm -v "$work":/in:ro -w /tmp \
-    -e OLD="$old" -e NEW="$new" -e MOD="$MODULE_NAME" -e STOCK="$STOCK_MODULE" \
+    -e OLD="$old" -e NEW="$new" -e EXCL="$excl" -e MOD="$MODULE_NAME" -e STOCK="$STOCK_MODULE" \
     "debian:$PVE_SUITE" bash /in/run.sh
 
 success "lifecycle passed"

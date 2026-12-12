@@ -7,6 +7,8 @@ require_root
 require_cmd dkms depmod make
 
 kver=${1:-$(uname -r)}
+exclusive=$(sed -n 's/^BUILD_EXCLUSIVE_KERNEL="\(.*\)"$/\1/p' "$REPO/dkms.conf")
+[[ $kver =~ $exclusive ]] || die "$kver is outside BUILD_EXCLUSIVE_KERNEL ($exclusive) in dkms.conf"
 require_headers "$kver"
 
 src="/usr/src/$PKG_NAME-$PKG_VERSION"

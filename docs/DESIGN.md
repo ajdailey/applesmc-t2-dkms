@@ -89,6 +89,12 @@ Installations for other kernels are untouched, so booting the previous kernel
 restores the module. Measured in a container by corrupting the staged source
 and running `dkms autoinstall` for a second kernel.
 
+A kernel outside `BUILD_EXCLUSIVE_KERNEL` (7.3 and later) is not built at all.
+DKMS reports that the module includes a BUILD_EXCLUSIVE directive, `dkms
+autoinstall` exits 0, and the result for that kernel is the same: the stock
+module and no SMC support. Measured in a container against
+`proxmox-headers-7.3.8-1-pve`.
+
 ## Upgrade path
 
     apt full-upgrade

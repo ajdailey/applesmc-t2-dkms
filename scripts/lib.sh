@@ -49,19 +49,31 @@ fetch_pve_headers() {
     mkdir -p "$CACHE"
     if ! ls "$CACHE"/proxmox-headers-"$kver"_*.deb >/dev/null 2>&1; then
         idx="$CACHE/Packages-$PVE_SUITE.gz"
-        [ -f "$idx" ] || curl -fsS -o "$idx" \
-            "$PVE_MIRROR/dists/$PVE_SUITE/pve-no-subscription/binary-amd64/Packages.gz"
-        # Exact name match: a dot in the version must not act as a wildcard.
-        path=$(zcat "$idx" | awk -v RS='' -v want="proxmox-headers-$kver" '
-            { name=""; fn=""; n=split($0, L, "\n")
-              for (i = 1; i <= n; i++) {
-                  if (L[i] ~ /^Package: /)       name = substr(L[i], 10)
-                  else if (L[i] ~ /^Filename: /) fn   = substr(L[i], 11)
-              }
-              if (name == want) print fn }' | head -1)
+        path=$(pve_headers_path "$idx" "$kver")
+        # A cached index predates newer kernels: refetch once before failing.
+        if [ -z "$path" ]; then
+            curl -fsS -o "$idx" \
+                "$PVE_MIRROR/dists/$PVE_SUITE/pve-no-subscription/binary-amd64/Packages.gz" \
+                || die "failed to fetch the $PVE_SUITE package index"
+            path=$(pve_headers_path "$idx" "$kver")
+        fi
         [ -n "$path" ] || die "proxmox-headers-$kver not in $PVE_SUITE/pve-no-subscription"
         curl -fsS -o "$CACHE/$(basename "$path")" "$PVE_MIRROR/$path" \
             || die "failed to fetch $path"
     fi
     ls "$CACHE"/proxmox-headers-"$kver"_*.deb | head -1
+}
+
+# Print the pool path of proxmox-headers-<kver> from a cached index, or nothing.
+pve_headers_path() {
+    local idx="$1" kver="$2"
+    [ -f "$idx" ] || return 0
+    # Exact name match: a dot in the version must not act as a wildcard.
+    zcat "$idx" | awk -v RS='' -v want="proxmox-headers-$kver" '
+        { name=""; fn=""; n=split($0, L, "\n")
+          for (i = 1; i <= n; i++) {
+              if (L[i] ~ /^Package: /)       name = substr(L[i], 10)
+              else if (L[i] ~ /^Filename: /) fn   = substr(L[i], 11)
+          }
+          if (name == want) print fn }'
 }

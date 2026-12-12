@@ -9,7 +9,7 @@ rest run on the target machine.
 |---|---|---|
 | `scripts/test-build.sh [kver]` | Compiles in the working tree against installed headers and fails on any diagnostic from the driver | make, gcc, headers |
 | `scripts/container-build.sh [kver]` | Compiles against a Proxmox kernel's headers with the compiler Proxmox used | docker, network |
-| `scripts/container-test.sh [old] [new]` | The DKMS lifecycle: install, kernel upgrade, build failure, rollback | docker, network |
+| `scripts/container-test.sh [old] [new] [excluded]` | The DKMS lifecycle: install, kernel upgrade, excluded kernel, build failure, rollback | docker, network |
 
 `scripts/test-build.sh` treats a compiler diagnostic naming `applesmc.c` as a
 failure. The kbuild notes about pahole and about the compiler differing from
@@ -32,6 +32,7 @@ What it asserts, and why each case exists:
 | The stock `applesmc.ko` is byte-identical before and after | `dkms install --force` moves a same-named in-tree module into `/var/lib/dkms/<pkg>/original_module/`, taking a Proxmox-owned file out of the kernel tree |
 | `dkms autoinstall` builds and installs for a newly added kernel | The kernel-upgrade path is an acceptance criterion, not an assumption |
 | The previous kernel still verifies after the upgrade | A rebuild for a new kernel must not disturb an existing one |
+| `dkms autoinstall` for a kernel outside `BUILD_EXCLUSIVE_KERNEL` exits 0 and installs nothing, and `scripts/install.sh` refuses it | A 7.3 kernel cannot build this source; the skip must not fail the kernel package's configuration |
 | A source that cannot compile installs nothing | A failed build must leave the host booting a stock kernel |
 | Rollback removes the module, the blacklist and the DKMS state | Removal has to return the host to stock behavior without a kernel reinstall |
 

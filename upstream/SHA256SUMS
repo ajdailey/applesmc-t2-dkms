@@ -1,5 +1,5 @@
-2d7e919b4efd8aa3d694081db6c849a80be390f12b5a7ff4173cddc0ac75bcd2  linux/applesmc.c
-c4d11543913342e3b92efe4dc43bb82e455ae1091857f941eee3effb2f96b310  patches/3001-applesmc-convert-static-structures-to-drvdata.patch
+c23b1c1a3fc9c090d8fe40e76b11de5e984b185ccc857c4ff4565c00d5abbd04  linux/applesmc.c
+155b4e097227239394aa94d50d5b19d6d68cc23df3f9ddcf7918239d04258c6e  patches/3001-applesmc-convert-static-structures-to-drvdata.patch
 d5f9e630fff7592cb626a8dd0afc6ef2d5a8b2108fafc7a21bab6d60afcdf560  patches/3002-applesmc-make-io-port-base-addr-dynamic.patch
 dd2e81cf2a0f2e88ab7f202ee320f213d6988d462bffb7ad980bcddee2920cb1  patches/3003-applesmc-switch-to-acpi_device-from-platform.patch
 f41ab6f1672a88e9de7f46ebe9b0133ae76bd55892a5a8d0b3b7efee8f138342  patches/3004-applesmc-key-interface-wrappers.patch

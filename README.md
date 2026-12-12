@@ -65,16 +65,25 @@ version 0.1.0:
 | Fan control returned to firmware on module unload | verified |
 
 Install, kernel upgrade, build failure and rollback are verified in a container
-against real Proxmox headers, and the module builds against three kernels:
+against real Proxmox headers, and the module builds against these kernels:
 
 | Kernel | Headers | Compiler | Result |
 |---|---|---|---|
+| 7.0.14-33-pve | `proxmox-headers-7.0.14-33-pve` 7.0.14-33 | gcc 14.2.0 | builds, no driver warnings |
 | 7.0.14-17-pve | `proxmox-headers-7.0.14-17-pve` 7.0.14-17 | gcc 14.2.0 (Debian 14.2.0-19) | builds, no driver warnings |
 | 7.0.14-16-pve | `proxmox-headers-7.0.14-16-pve` 7.0.14-16 | gcc 14.2.0 | builds, no driver warnings |
 | 7.0.0-31-generic | `linux-headers-7.0.0-31-generic` | gcc 13.3.0 | builds, no driver warnings |
 
 Not validated: an automatic DKMS rebuild across a live Proxmox kernel upgrade,
 and any T2 Mac other than `Macmini8,1`.
+
+## Supported kernels
+
+Kernels before 7.3. Linux 7.3 removes the ACPI driver interface the patch
+series binds through, and `dkms.conf` sets `BUILD_EXCLUSIVE_KERNEL` so DKMS
+skips 7.3 and later rather than failing the build. On such a kernel the stock
+module loads and no SMC support is available. `docs/UPSTREAM.md` covers the
+7.3 changes.
 
 ## Prerequisites
 
@@ -127,7 +136,8 @@ live kernel upgrade on hardware.
 
 If the build fails against a new kernel, DKMS reports the failure, nothing is
 installed for that kernel, and it boots normally with the stock module and no
-SMC support. Other kernels keep their working module.
+SMC support. Other kernels keep their working module. A 7.3 or later kernel
+gets the same result without a build attempt.
 
 ## Uninstall
 
@@ -162,7 +172,7 @@ did before installation, including the stock driver's probe failure.
 
     scripts/test-build.sh                 # build against installed headers
     scripts/container-build.sh [kver]     # build against Proxmox headers, in docker
-    scripts/container-test.sh [old] [new] # install, upgrade, failure and rollback
+    scripts/container-test.sh [old] [new] [excluded] # install, upgrade, skip, failure, rollback
     scripts/generate-source.sh            # regenerate src/applesmc.c
     scripts/update-upstream.sh [commit]   # refresh the vendored upstream
 
