@@ -163,9 +163,9 @@ flag `U`.
 
 Read `/sys/module/macsmc_hwmon/parameters/fan_control` (`Y` or `N`) to learn
 whether writes are enabled. The file mode of `fanN_target` does not tell:
-t2linux patch 9004 makes it 0644 whenever a mode key exists for the fan, and a write
-with the parameter off returns `EOPNOTSUPP`. The parameter is also writable at
-runtime and takes effect at the next target write. A fan without an `F<n>Md`
+t2linux patch 9004 makes it 0644 whenever a mode key exists for the fan, and a
+write with the parameter off returns `EOPNOTSUPP`. The parameter is also
+writable at runtime and takes effect at the next target write. A fan without an `F<n>Md`
 key, on an SMC without the `FS! ` bitmask key, has a read-only `fanN_target`.
 
 ### Fan interface on 7.3 and later
