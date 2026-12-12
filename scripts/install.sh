@@ -14,10 +14,9 @@ require_headers "$kver"
 src="/usr/src/$PKG_NAME-$PKG_VERSION"
 
 step 1/6 "staging $src"
-# Read into a variable: "| grep -q" exits early, and under pipefail the
-# SIGPIPE makes the guard read false.
-if [ -n "$(dkms status -m "$PKG_NAME" -v "$PKG_VERSION" 2>/dev/null)" ]; then
-    die "$PKG_NAME/$PKG_VERSION is already registered; run scripts/uninstall.sh first"
+registered=$(registered_versions)
+if [ -n "$registered" ]; then
+    die "$PKG_NAME $(echo $registered) is already registered; run scripts/uninstall.sh first"
 fi
 rm -rf "$src"
 mkdir -p "$src"

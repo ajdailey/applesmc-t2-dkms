@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exercise the DKMS lifecycle in a container against real Proxmox headers:
-# install, kernel upgrade, excluded kernel, build failure, rollback. Needs
-# docker and network. Nothing here touches the host.
+# stale release, install, kernel upgrade, excluded kernel, build failure,
+# rollback. Needs docker and network. Nothing here touches the host.
 # Usage: container-test.sh [old-kver] [new-kver] [excluded-kver]
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -52,6 +52,22 @@ stock_sha() { sha256sum "/lib/modules/$1/kernel/drivers/hwmon/$STOCK.ko" | cut -
 
 mk_tree "$OLD"
 before=$(stock_sha "$OLD")
+
+echo; echo "### an older release still registered ###"
+mkdir -p /usr/src/$PKG-0.0.1
+cp -r dkms.conf Makefile src /usr/src/$PKG-0.0.1/
+sed -i 's/^PACKAGE_VERSION=.*/PACKAGE_VERSION="0.0.1"/' /usr/src/$PKG-0.0.1/dkms.conf
+dkms install -m $PKG -v 0.0.1 -k "$OLD" >/dev/null 2>&1
+if out=$(./scripts/install.sh "$OLD" 2>&1); then
+    echo "[FAIL] install.sh ran over 0.0.1"; exit 1
+fi
+grep -q 'already registered' <<<"$out" \
+    && echo "[PASS] install.sh refuses while 0.0.1 is registered" \
+    || { echo "$out"; echo "[FAIL] install.sh failed for another reason"; exit 1; }
+./scripts/uninstall.sh "$OLD" >/dev/null
+[ -z "$(dkms status -m $PKG)" ] && [ ! -e /usr/src/$PKG-0.0.1 ] \
+    && echo "[PASS] uninstall.sh removed 0.0.1" \
+    || { dkms status; echo "[FAIL] 0.0.1 left behind"; exit 1; }
 
 echo; echo "### install on $OLD ###"
 ./scripts/install.sh "$OLD" | grep -E '^\[(PASS|FAIL|SUCCESS|ERROR)\]'
@@ -112,7 +128,7 @@ chmod +x "$work/run.sh"
 
 step 2/2 "running the lifecycle in debian:$PVE_SUITE"
 docker run --rm -v "$work":/in:ro -w /tmp \
-    -e OLD="$old" -e NEW="$new" -e EXCL="$excl" -e MOD="$MODULE_NAME" -e STOCK="$STOCK_MODULE" \
+    -e OLD="$old" -e NEW="$new" -e EXCL="$excl" -e MOD="$MODULE_NAME" -e STOCK="$STOCK_MODULE" -e PKG="$PKG_NAME" \
     "debian:$PVE_SUITE" bash /in/run.sh
 
 success "lifecycle passed"

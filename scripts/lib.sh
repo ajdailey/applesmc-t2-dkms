@@ -30,6 +30,15 @@ require_cmd() {
     done
 }
 
+# Versions of this package DKMS has registered, one per line. dkms status
+# prints "name/version, kernel, arch: state" or "name/version: added".
+registered_versions() {
+    local out
+    out=$(dkms status -m "$PKG_NAME" 2>/dev/null || true)
+    [ -n "$out" ] || return 0
+    sed -n "s|^$PKG_NAME/\([^,:]*\)[,:].*|\1|p" <<<"$out" | sort -u
+}
+
 # Headers matching the given kernel release, or fail with the package to install.
 require_headers() {
     local kver="$1" build="/lib/modules/$1/build"

@@ -7,17 +7,21 @@ require_root
 require_cmd dkms depmod
 
 kver=${1:-$(uname -r)}
-src="/usr/src/$PKG_NAME-$PKG_VERSION"
 
+# Every registered version, not only the one in this checkout's dkms.conf: an
+# upgrade from an older release otherwise leaves that release installed.
 step 1/4 "dkms remove"
-if [ -n "$(dkms status -m "$PKG_NAME" -v "$PKG_VERSION" 2>/dev/null)" ]; then
-    dkms remove -m "$PKG_NAME" -v "$PKG_VERSION" --all
+versions=$(registered_versions)
+if [ -n "$versions" ]; then
+    for v in $versions; do
+        dkms remove -m "$PKG_NAME" -v "$v" --all
+    done
 else
-    info "$PKG_NAME/$PKG_VERSION is not registered"
+    info "$PKG_NAME is not registered"
 fi
 
-step 2/4 "remove $src and $MODPROBE_CONF"
-rm -rf "$src"
+step 2/4 "remove /usr/src/$PKG_NAME-* and $MODPROBE_CONF"
+rm -rf /usr/src/"$PKG_NAME"-*
 rm -f "$MODPROBE_CONF"
 depmod -a "$kver"
 
