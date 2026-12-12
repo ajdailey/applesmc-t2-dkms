@@ -1,7 +1,8 @@
 # Design
 
-The package delivers T2 SMC support as an out-of-tree kernel module built by
-DKMS against whatever Proxmox kernel is installed. `Installed files` below
+The package delivers T2 SMC support as out-of-tree kernel modules built by
+DKMS against whatever Proxmox kernel is installed: `applesmc_t2` before 7.3,
+the macsmc set from 7.3. `Installed files` below
 lists what the package owns and what it leaves to the kernel packages.
 
 ## Why DKMS
@@ -9,12 +10,40 @@ lists what the package owns and what it leaves to the kernel packages.
 The t2linux AppleSMC series modifies `drivers/hwmon/applesmc.c` and nothing
 else, and the resulting module references only exported kernel symbols, so an
 external module is possible and DKMS rebuilds it on each kernel upgrade. The
+same holds for the five macsmc files built from 7.3: they build as external
+modules against stock 7.3 headers, and the t2linux changes to built-in code
+stay out. The
 alternative, a patched Proxmox kernel, would make this project responsible for
 the kernel package.
 
 `AUTOINSTALL="yes"` in `dkms.conf` rebuilds the module when a new kernel is
 configured. `proxmox-default-headers` must stay installed, since DKMS needs
 headers matching the new kernel at that point.
+
+## Module sets by kernel
+
+DKMS sources `dkms.conf` as bash with `${kernelver}` set to the kernel it is
+building for. The file branches on it:
+
+| `${kernelver}` | `BUILT_MODULE_NAME[]` | `BUILT_MODULE_LOCATION[]` | `MAKE` passes |
+|---|---|---|---|
+| matches `^([0-6]\.\|7\.[0-2]\.)` | `applesmc_t2` | `src` | `SRC=src` |
+| anything else | `macsmc-core`, `macsmc-acpi`, `macsmc-hwmon` | `src-macsmc` | `SRC=src-macsmc` |
+
+One registered package therefore covers both lines, and `apt full-upgrade`
+across the 7.3 boundary needs no reinstall: `dkms autoinstall` builds whichever
+set the new kernel needs. There is no `BUILD_EXCLUSIVE_KERNEL`; the two
+branches together cover every kernel. `is_macsmc_kernel` in `scripts/lib.sh`
+repeats the regular expression for the helper scripts, so a change to the
+split goes into both files.
+
+The 7.3 headers need `libdw.so.1` at build time (`docs/UPSTREAM.md`).
+`scripts/install.sh` refuses to install without it on any kernel, because the
+first 7.3 build runs unattended inside a kernel package's configuration.
+
+`src-macsmc/Makefile` prepends `-I$(src)/include` to `LINUXINCLUDE`. The 7.3
+headers ship the Apple Silicon `include/linux/mfd/macsmc.h`, which would
+otherwise win over the patched copy.
 
 ## Module naming
 
@@ -37,6 +66,10 @@ path would take a Proxmox-owned file out of the kernel tree for as long as the
 module is installed. Renaming avoids the collision: DKMS finds nothing to
 archive and the stock file is never touched.
 
+The macsmc modules keep their t2linux names. Their in-tree counterparts depend
+on `ARCH_APPLE`, so no x86 kernel package ships a module DKMS could archive.
+`scripts/verify.sh` fails if `original_module/` exists either way.
+
 The rename does not reach userspace. The `name` attribute is the string literal
 `applesmc` in the driver, so `sensors` reports the chip as `applesmc-acpi-0`
 either way. The rename changes the module filename, the `lsmod` entry, and the
@@ -47,9 +80,12 @@ prefix on `pr_*` log lines, which becomes `applesmc_t2`.
 | Mechanism | Effect |
 |---|---|
 | `DEST_MODULE_LOCATION[0]="/updates"` | Installs to `updates/dkms/`, which `depmod` searches ahead of `kernel/` |
-| `conf/modprobe.d/applesmc-t2.conf` | Blacklists `applesmc`, so the DMI alias loads only `applesmc_t2` |
+| `conf/modprobe.d/applesmc-t2.conf` | Blacklists `applesmc`, so the DMI alias loads only `applesmc_t2` before 7.3, and nothing from 7.3 |
 
-Both modules carry the same DMI aliases, so without the blacklist a modalias
+The blacklist applies on both lines. From 7.3 `macsmc_acpi` loads through the
+`acpi*:APP0001:*` alias instead, and the stock module, still built as
+`SENSORS_APPLESMC=m`, would otherwise load on its DMI alias and probe the
+legacy ports. Before 7.3 both modules carry the same DMI aliases, so without the blacklist a modalias
 request would load both. The blacklist stops the stock module from loading and
 logging its probe failure on every boot. It does not stop an explicit `modprobe
 applesmc`.
@@ -67,7 +103,8 @@ so `scripts/verify.sh` reports the resolved path rather than assuming it.
 |---|---|---|
 | `/usr/src/applesmc-t2-<version>/` | this package | `scripts/uninstall.sh` |
 | `/var/lib/dkms/applesmc-t2/` | DKMS | `dkms remove --all` |
-| `/lib/modules/<kver>/updates/dkms/applesmc_t2.ko` | DKMS | `dkms remove --all` |
+| `/lib/modules/<kver>/updates/dkms/applesmc_t2.ko`, before 7.3 | DKMS | `dkms remove --all` |
+| `/lib/modules/<kver>/updates/dkms/macsmc-{core,acpi,hwmon}.ko`, from 7.3 | DKMS | `dkms remove --all` |
 | `/etc/modprobe.d/applesmc-t2.conf` | this package | `scripts/uninstall.sh` |
 | `/lib/modules/<kver>/kernel/drivers/hwmon/applesmc.ko` | `proxmox-kernel-*` | never |
 
@@ -89,18 +126,16 @@ Installations for other kernels are untouched, so booting the previous kernel
 restores the module. Measured in a container by corrupting the staged source
 and running `dkms autoinstall` for a second kernel.
 
-A kernel outside `BUILD_EXCLUSIVE_KERNEL` (7.3 and later) is not built at all.
-DKMS reports that the module includes a BUILD_EXCLUSIVE directive, `dkms
-autoinstall` exits 0, and the result for that kernel is the same: the stock
-module and no SMC support. Measured in a container against
-`proxmox-headers-7.3.8-1-pve`.
+A 7.3 or later kernel fails the same way if the macsmc set stops building
+against it, or if `libdw.so.1` is missing.
 
 ## Upgrade path
 
     apt full-upgrade
         -> proxmox-kernel-<new> and proxmox-headers-<new> install
-        -> dkms autoinstall builds applesmc_t2 against the new headers
-        -> /lib/modules/<new>/updates/dkms/applesmc_t2.ko
+        -> dkms autoinstall builds the module set for <new> against its headers
+        -> /lib/modules/<new>/updates/dkms/applesmc_t2.ko         (before 7.3)
+           /lib/modules/<new>/updates/dkms/macsmc-*.ko            (7.3 and later)
         -> reboot into the new kernel
 
 DKMS runs `depmod` after installing, but skips it when
@@ -111,9 +146,10 @@ path instead.
 
 ## Source generation
 
-`src/applesmc.c` is generated by `scripts/generate-source.sh` from a pinned
-upstream base, the t2linux series and the local patches in `patches/`, and
-committed. DKMS compiles the committed file, so a patch conflict surfaces when
+`src/applesmc.c` and `src-macsmc/` are generated by
+`scripts/generate-source.sh` from pinned upstream bases, the t2linux series and
+the local patches in `patches/` and `patches-macsmc/`, and committed. DKMS
+compiles the committed files, so a patch conflict surfaces when
 the series is refreshed rather than during a kernel upgrade on the hypervisor.
 
 DKMS can apply patches itself through `PATCH[]`. That would avoid committing

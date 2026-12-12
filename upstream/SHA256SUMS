@@ -8,3 +8,15 @@ b67a5f999430f4a40dca5a4b7c667e5f42153fbf4081e0e84d5605eb25210912  patches/3005-a
 acb0eec9063301a5aebbfbba9d1455bc6770c9fa4bbe418fbb53a80fc292d28b  patches/3007-applesmc-Add-iMacPro-to-applesmc_whitelist.patch
 8f6463d4f5bf6c511887d2241a4906f5bf86dbb2003c2227c9df36f33e16135b  patches/3008-applesmc-make-applesmc_remove-void.patch
 b2460a98bb09e8ee36ff020d2dc7195a8292d17855942d4d7f18b5124968c67b  patches/3009-applesmc-battery-charge-limiter.patch
+8272ac871f4f21e22e4cf90440b90e011f0327dbc5a0202361554d7a9dec0012  macsmc/linux/drivers/hwmon/macsmc-hwmon.c
+2d9a64e924e1aa5cf5d75db9f1570be3c7178aaf955a22121ff8f15b929eaa54  macsmc/linux/include/linux/mfd/macsmc.h
+55f65da7a7c499ce632809166643823354e41f2501ee057a5f451d9a11b0e78a  macsmc/patches/3001-treewide-Add-backend-for-macsmc.patch
+8abd562e79fc67ef160d696952bdebef5b7d722472620eb237383b03a8b44f73  macsmc/patches/3002-platform-x86-add-backend-for-macsmc-in-intel-macs.patch
+bc524322ca4817418b7e17fc55318b4ba7b3edb3db0db75ce09a09bccc7a3622  macsmc/patches/3003-watchdog-add-driver-for-apple-smc.patch
+baf3e089dff3b1cff265d68e29868861cf6000e494109ee1e98741b4de456b24  macsmc/patches/3004-iio-light-add-new-driver-for-macsmc.patch
+4f3dfa2ed0555ee25403d69cd641203798fbe3d952f70247decb67df9bcb9925  macsmc/patches/3005-iio-accel-add-driver-for-apple-SMS.patch
+e02dde55a64e049bce20ac7ef3501cdced692c1d0dc3abdac3b79c27d3ed639d  macsmc/patches/3006-leds-add-support-for-macsmc-kbl.patch
+629613760b7f93fa97699deaf66e547948651691df97c08fae1e53029825c5df  macsmc/patches/3012-hwmon-macsmc-add-more-types.patch
+15e1032c8ae945824b9a8b261ece638056674b960a3a513e6fa4c3af35bf8a19  macsmc/patches/3013-hwmon-add-support-for-x86-macs-in-macsmc-hwmon.patch
+569a345b5ea883bf754a4b9e29f02d307d275356c21da2434f2b1d993a0719a2  macsmc/patches/3014-mfd-macsmc-add-ioctl-to-access-smc-keys.patch
+2b3f52930fe40a4f8607bfbe37d12ecba1a52b3664eef98738e2631604fac16f  macsmc/patches/9004-t2fanrd.patch

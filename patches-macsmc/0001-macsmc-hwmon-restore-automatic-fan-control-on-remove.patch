@@ -1,0 +1,52 @@
+From: applesmc-t2-dkms
+Subject: [PATCH] hwmon: macsmc: restore automatic fan control on remove
+
+macsmc_hwmon has no remove callback, so unbinding the driver leaves every fan
+mode key as it was. The SMC keeps a manual setting until something clears it,
+so unloading the module with a fan in manual mode leaves it at its last target
+with no driver able to change it.
+
+On x86 (T2) machines, write 0 to each fan's mode key on remove, or clear the
+fan's bit in the FS! bitmask on models without per-fan mode keys.
+
+--- a/drivers/hwmon/macsmc-hwmon.c
++++ b/drivers/hwmon/macsmc-hwmon.c
+@@ -1948,6 +1948,30 @@
+ 	return 0;
+ }
+ 
++/*
++ * Return the fans to firmware control. The SMC keeps a manual setting until
++ * something clears it, so an unloaded driver leaves a fan at its last manual
++ * target. The mode key is cleared whatever the driver's own flag says, which
++ * also covers a manual setting made through the SMC key ioctl.
++ */
++static void macsmc_hwmon_remove(struct platform_device *pdev)
++{
++	struct macsmc_hwmon *hwmon = dev_get_drvdata(&pdev->dev);
++	int idx;
++
++	if (!hwmon->smc->is_acpi)
++		return;
++
++	for (idx = 0; idx < hwmon->fan.count; idx++) {
++		if (hwmon->fan.has_old_manual)
++			macsmc_hwmon_write_old_fan_manual(hwmon, 0, idx);
++		else if (hwmon->fan.fans[idx].mode.macsmc_key)
++			macsmc_hwmon_write_key(hwmon->smc,
++					       &hwmon->fan.fans[idx].mode, 0);
++		hwmon->fan.fans[idx].manual = false;
++	}
++}
++
+ static const struct of_device_id macsmc_hwmon_of_table[] = {
+ 	{ .compatible = "apple,smc-hwmon" },
+ 	{}
+@@ -1956,6 +1980,7 @@
+ 
+ static struct platform_driver macsmc_hwmon_driver = {
+ 	.probe = macsmc_hwmon_probe,
++	.remove = macsmc_hwmon_remove,
+ 	.resume = macsmc_hwmon_resume,
+ 	.driver = {
+ 		.name = "macsmc-hwmon",

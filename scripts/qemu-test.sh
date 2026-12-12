@@ -3,14 +3,16 @@
 # modules against QEMU's emulated SMC. Runs in a container; needs docker and
 # network, and uses /dev/kvm when present.
 # Usage: qemu-test.sh [kernel-release] [kbuild-dir]
-#   kbuild-dir defaults to src/; its modules load in dependency order.
+#   kbuild-dir defaults to src/ before 7.3 and src-macsmc/ from 7.3; its
+#   modules load in dependency order.
 #   QEMU_TIMEOUT (seconds, default 300) and QEMU_APPEND (extra kernel command
 #   line, default loglevel=3) adjust the boot. The console log is kept in the
 #   build cache.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 kver=${1:-7.0.14-17-pve}
-moddir=$(cd "${2:-$REPO/src}" && pwd)
+if is_macsmc_kernel "$kver"; then srcdir=src-macsmc; else srcdir=src; fi
+moddir=$(cd "${2:-$REPO/$srcdir}" && pwd)
 require_cmd docker curl
 
 step 1/3 "fetching kernel and headers for $kver"

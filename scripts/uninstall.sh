@@ -34,13 +34,18 @@ case "$resolved" in
 esac
 
 step 4/4 "confirm ours is gone"
-if modinfo -k "$kver" -n "$MODULE_NAME" >/dev/null 2>&1; then
-    fail "$MODULE_NAME is still installed"
-    exit 1
-fi
-pass "$MODULE_NAME removed"
+# Both sets: a module from either line left in updates/ is a leftover.
+for m in applesmc_t2 macsmc_core macsmc_acpi macsmc_hwmon; do
+    resolved=$(modinfo -k "$kver" -n "$m" 2>/dev/null || true)
+    case "$resolved" in
+        */updates/*) fail "$m is still installed at $resolved"; exit 1 ;;
+    esac
+done
+pass "$(modules_for "$kver") removed"
 
 success "removed"
-if grep -q "^${MODULE_NAME} " /proc/modules; then
-    warn "$MODULE_NAME is still loaded. Run: modprobe -r $MODULE_NAME"
-fi
+for m in $(modules_for "$kver"); do
+    if grep -q "^${m} " /proc/modules; then
+        warn "$m is still loaded. Run: modprobe -r $m"
+    fi
+done

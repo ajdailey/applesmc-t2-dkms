@@ -1,27 +1,28 @@
 #!/usr/bin/env bash
 # Exercise the DKMS lifecycle in a container against real Proxmox headers:
-# stale release, install, kernel upgrade, excluded kernel, build failure,
-# rollback. Needs docker and network. Nothing here touches the host.
-# Usage: container-test.sh [old-kver] [new-kver] [excluded-kver]
+# missing libdw, stale release, install, kernel upgrade, crossing to the 7.3
+# module set, build failure, rollback. Needs docker and network. Nothing here
+# touches the host.
+# Usage: container-test.sh [old-kver] [new-kver] [7.3-kver]
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 old=${1:-7.0.14-16-pve}
 new=${2:-7.0.14-17-pve}
-excl=${3:-7.3.8-1-pve}
+x73=${3:-7.3.8-1-pve}
 require_cmd docker curl
 
 step 1/2 "fetching headers"
 deb_old=$(fetch_pve_headers "$old")
 deb_new=$(fetch_pve_headers "$new")
-deb_excl=$(fetch_pve_headers "$excl")
-info "$(basename "$deb_old"), $(basename "$deb_new"), $(basename "$deb_excl")"
+deb_x73=$(fetch_pve_headers "$x73")
+info "$(basename "$deb_old"), $(basename "$deb_new"), $(basename "$deb_x73")"
 
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/repo"
-cp -r "$REPO"/{dkms.conf,Makefile,src,scripts,conf} "$work/repo/"
+cp -r "$REPO"/{dkms.conf,Makefile,src,src-macsmc,scripts,conf} "$work/repo/"
 cp "$deb_old" "$work/old.deb"
 cp "$deb_new" "$work/new.deb"
-cp "$deb_excl" "$work/excl.deb"
+cp "$deb_x73" "$work/x73.deb"
 
 # The body runs inside the container. Keep it in a file: an unescaped quote
 # inside docker run -c ends the string and the rest is silently dropped.
@@ -38,7 +39,7 @@ dpkg -i /in/old.deb >/dev/null 2>&1 || apt-get -qq -f install -y >/dev/null
 # stock name, plus modules.dep. DKMS skips depmod when modules.dep is absent,
 # so its presence is part of the fixture.
 make KVER="$OLD" KDIR="/usr/src/linux-headers-$OLD" >/dev/null 2>&1
-cp "src/$MOD.ko" /tmp/stock.ko
+cp src/applesmc_t2.ko /tmp/stock.ko
 make clean KVER="$OLD" KDIR="/usr/src/linux-headers-$OLD" >/dev/null 2>&1
 
 mk_tree() {
@@ -52,6 +53,15 @@ stock_sha() { sha256sum "/lib/modules/$1/kernel/drivers/hwmon/$STOCK.ko" | cut -
 
 mk_tree "$OLD"
 before=$(stock_sha "$OLD")
+
+echo; echo "### libdw missing ###"
+if out=$(./scripts/install.sh "$OLD" 2>&1); then
+    echo "[FAIL] install.sh ran without libdw"; exit 1
+fi
+grep -q 'libdw.so.1 not found' <<<"$out" \
+    && echo "[PASS] install.sh refuses without libdw" \
+    || { echo "$out"; echo "[FAIL] install.sh failed for another reason"; exit 1; }
+apt-get -qq install -y libdw1t64 >/dev/null
 
 echo; echo "### an older release still registered ###"
 mkdir -p /usr/src/$PKG-0.0.1
@@ -82,23 +92,23 @@ dkms autoinstall -k "$NEW" 2>&1 | grep -E 'Autoinstall|Installing'
 ./scripts/verify.sh "$NEW" | grep -E '^\[(PASS|FAIL)\]'
 echo "[PASS] $(./scripts/verify.sh "$OLD" | grep -cE '^\[PASS\]') checks still pass on $OLD"
 
-echo; echo "### a kernel outside BUILD_EXCLUSIVE_KERNEL ###"
-dpkg -i /in/excl.deb >/dev/null 2>&1 || apt-get -qq -f install -y >/dev/null
-mk_tree "$EXCL"
-if ! out=$(dkms autoinstall -k "$EXCL" 2>&1); then
-    echo "$out"; echo "[FAIL] autoinstall failed for $EXCL"; exit 1
+echo; echo "### kernel upgrade across 7.3 to $X73 ###"
+dpkg -i /in/x73.deb >/dev/null 2>&1 || apt-get -qq -f install -y >/dev/null
+mk_tree "$X73"
+if ! out=$(dkms autoinstall -k "$X73" 2>&1); then
+    echo "$out"; echo "[FAIL] autoinstall failed for $X73"; exit 1
 fi
-grep -i exclusive <<<"$out" || true
-echo "[PASS] autoinstall for $EXCL exits 0"
-[ -e "/lib/modules/$EXCL/updates/dkms/$MOD.ko" ] \
-    && { echo "[FAIL] a module was installed for $EXCL"; exit 1; } \
-    || echo "[PASS] nothing installed for $EXCL"
-if out=$(./scripts/install.sh "$EXCL" 2>&1); then
-    echo "[FAIL] install.sh accepted $EXCL"; exit 1
-fi
-grep -q 'outside BUILD_EXCLUSIVE_KERNEL' <<<"$out" \
-    && echo "[PASS] install.sh refuses $EXCL" \
-    || { echo "$out"; echo "[FAIL] install.sh failed for another reason"; exit 1; }
+grep -E 'Autoinstall|Installing' <<<"$out"
+./scripts/verify.sh "$X73" | grep -E '^\[(PASS|FAIL)\]'
+[ -e "/lib/modules/$X73/updates/dkms/applesmc_t2.ko" ] \
+    && { echo "[FAIL] applesmc_t2 installed for $X73"; exit 1; } \
+    || echo "[PASS] no applesmc_t2 for $X73"
+[ -e "/lib/modules/$NEW/updates/dkms/macsmc-core.ko" ] \
+    && { echo "[FAIL] macsmc set installed for $NEW"; exit 1; } \
+    || echo "[PASS] no macsmc set for $NEW"
+for m in macsmc_acpi macsmc_hwmon; do
+    echo "[INFO] $m alias: $(modinfo -k "$X73" -F alias "$m" | head -1)"
+done
 
 echo; echo "### a kernel the source cannot build against ###"
 ./scripts/uninstall.sh "$NEW" >/dev/null
@@ -109,13 +119,16 @@ if ./scripts/install.sh "$NEW" >/dev/null 2>&1; then
 fi
 echo "[PASS] the broken build was refused"
 cd /work
-[ -e "/lib/modules/$NEW/updates/dkms/$MOD.ko" ] \
+[ -e "/lib/modules/$NEW/updates/dkms/applesmc_t2.ko" ] \
     && { echo "[FAIL] a module was installed anyway"; exit 1; } \
     || echo "[PASS] nothing installed for $NEW"
 echo "[PASS] $NEW resolves $(modinfo -k "$NEW" -n "$STOCK")"
 
 echo; echo "### rollback on $OLD ###"
 ./scripts/uninstall.sh "$OLD" | grep -E '^\[(PASS|FAIL|SUCCESS)\]'
+left=$(find /lib/modules/*/updates -name '*.ko' 2>/dev/null || true)
+[ -z "$left" ] && echo "[PASS] no module left in any updates/ tree" \
+    || { echo "$left"; echo "[FAIL] modules left behind"; exit 1; }
 [ "$before" = "$(stock_sha "$OLD")" ] \
     && echo "[PASS] stock module untouched throughout" \
     || { echo "[FAIL] stock module changed"; exit 1; }
@@ -128,7 +141,7 @@ chmod +x "$work/run.sh"
 
 step 2/2 "running the lifecycle in debian:$PVE_SUITE"
 docker run --rm -v "$work":/in:ro -w /tmp \
-    -e OLD="$old" -e NEW="$new" -e EXCL="$excl" -e MOD="$MODULE_NAME" -e STOCK="$STOCK_MODULE" -e PKG="$PKG_NAME" \
+    -e OLD="$old" -e NEW="$new" -e X73="$x73" -e STOCK="$STOCK_MODULE" -e PKG="$PKG_NAME" \
     "debian:$PVE_SUITE" bash /in/run.sh
 
 success "lifecycle passed"

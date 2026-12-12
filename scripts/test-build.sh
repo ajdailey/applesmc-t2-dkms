@@ -7,26 +7,29 @@ kver=${1:-$(uname -r)}
 require_cmd make gcc
 require_headers "$kver"
 
-info "building against /lib/modules/$kver/build"
+if is_macsmc_kernel "$kver"; then srcdir=src-macsmc; else srcdir=src; fi
+info "building $srcdir against /lib/modules/$kver/build"
 log=$(mktemp); trap 'rm -f "$log"' EXIT
 
-make -C "$REPO" KVER="$kver" clean >/dev/null 2>&1 || true
-if ! make -C "$REPO" KVER="$kver" 2>&1 | tee "$log"; then
+make -C "$REPO" KVER="$kver" SRC="$srcdir" clean >/dev/null 2>&1 || true
+if ! make -C "$REPO" KVER="$kver" SRC="$srcdir" 2>&1 | tee "$log"; then
     fail "build failed"
     exit 1
 fi
 
 # The kbuild notes about compiler and pahole versions are not driver warnings.
-if grep -E '^(.*/)?applesmc\.c:.*(warning|error):' "$log"; then
+if grep -E "^(.*/)?$srcdir/.*\.[ch]:.*(warning|error):" "$log"; then
     fail "driver diagnostics above"
     exit 1
 fi
 
-ko="$REPO/src/$MODULE_NAME.ko"
-[ -f "$ko" ] || { fail "no $ko"; exit 1; }
-
-info "modinfo:"
-modinfo "$ko" | grep -E '^(vermagic|depends|license|description|name):'
+for m in $(modules_for "$kver"); do
+    ko="$REPO/$srcdir/${m//_/-}.ko"
+    [ -f "$ko" ] || ko="$REPO/$srcdir/$m.ko"
+    [ -f "$ko" ] || { fail "no $m.ko in $srcdir"; exit 1; }
+    info "modinfo $(basename "$ko"):"
+    modinfo "$ko" | grep -E '^(vermagic|depends|license|description|name):'
+done
 
 pass "built clean for $kver"
-make -C "$REPO" KVER="$kver" clean >/dev/null 2>&1
+make -C "$REPO" KVER="$kver" SRC="$srcdir" clean >/dev/null 2>&1

@@ -4,12 +4,28 @@ set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 PKG_NAME=$(sed -n 's/^PACKAGE_NAME="\(.*\)"$/\1/p' "$REPO/dkms.conf")
 PKG_VERSION=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"$/\1/p' "$REPO/dkms.conf")
-MODULE_NAME=$(sed -n 's/^DEST_MODULE_NAME\[0\]="\(.*\)"$/\1/p' "$REPO/dkms.conf")
 
-# The stock module this one supersedes. Both register the hwmon name applesmc.
+# The stock module this package supersedes, blacklisted on every kernel.
 STOCK_MODULE="applesmc"
-HWMON_NAME="applesmc"
 MODPROBE_CONF="/etc/modprobe.d/applesmc-t2.conf"
+
+# The module set per kernel, matching the split in dkms.conf: applesmc_t2
+# before 7.3, the macsmc stack from 7.3.
+is_macsmc_kernel() { ! [[ $1 =~ ^([0-6]\.|7\.[0-2]\.) ]]; }
+
+# Module names for a kernel release, space separated.
+modules_for() {
+    if is_macsmc_kernel "$1"; then
+        echo "macsmc_core macsmc_acpi macsmc_hwmon"
+    else
+        echo "applesmc_t2"
+    fi
+}
+
+# The hwmon device name each driver registers.
+hwmon_name_for() {
+    if is_macsmc_kernel "$1"; then echo "macsmc_hwmon"; else echo "applesmc"; fi
+}
 
 info()    { echo "[INFO] $*"; }
 warn()    { echo "[WARN] $*" >&2; }
@@ -37,6 +53,16 @@ registered_versions() {
     out=$(dkms status -m "$PKG_NAME" 2>/dev/null || true)
     [ -n "$out" ] || return 0
     sed -n "s|^$PKG_NAME/\([^,:]*\)[,:].*|\1|p" <<<"$out" | sort -u
+}
+
+# Linux 7.3 headers run scripts/gendwarfksyms during a module build. It links
+# libdw.so.1, which proxmox-headers-7.3.8-1-pve does not depend on. Required
+# on every kernel: dkms autoinstall builds the 7.3 set unattended when the
+# first 7.3 kernel is installed.
+require_libdw() {
+    local cache
+    cache=$(ldconfig -p 2>/dev/null || true)
+    [[ $cache == *libdw.so.1* ]] || die "libdw.so.1 not found; install libdw1t64 (libdw1 before Debian 13)"
 }
 
 # Headers matching the given kernel release, or fail with the package to install.
