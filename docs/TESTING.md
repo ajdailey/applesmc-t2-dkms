@@ -1,6 +1,6 @@
 # Testing
 
-Three tests run on a development host without Apple hardware or Proxmox. The
+Four tests run on a development host without Apple hardware or Proxmox. The
 rest run on the target machine.
 
 ## Development host
@@ -10,6 +10,7 @@ rest run on the target machine.
 | `scripts/test-build.sh [kver]` | Compiles in the working tree against installed headers and fails on any diagnostic from the driver | make, gcc, headers |
 | `scripts/container-build.sh [kver]` | Compiles against a Proxmox kernel's headers with the compiler Proxmox used | docker, network |
 | `scripts/container-test.sh [old] [new] [excluded]` | The DKMS lifecycle: install, kernel upgrade, excluded kernel, build failure, rollback | docker, network |
+| `scripts/qemu-test.sh [kver] [kbuild-dir]` | Boots the Proxmox kernel in QEMU and loads, binds and unloads the modules against an emulated SMC | docker, network, `/dev/kvm` for speed |
 
 `scripts/test-build.sh` treats a compiler diagnostic naming `applesmc.c` as a
 failure. The kbuild notes about pahole and about the compiler differing from
@@ -35,6 +36,28 @@ What it asserts, and why each case exists:
 | `dkms autoinstall` for a kernel outside `BUILD_EXCLUSIVE_KERNEL` exits 0 and installs nothing, and `scripts/install.sh` refuses it | A 7.3 kernel cannot build this source; the skip must not fail the kernel package's configuration |
 | A source that cannot compile installs nothing | A failed build must leave the host booting a stock kernel |
 | Rollback removes the module, the blacklist and the DKMS state | Removal has to return the host to stock behavior without a kernel reinstall |
+
+`scripts/qemu-test.sh` boots the kernel from `proxmox-kernel-<kver>` with an
+initramfs holding busybox and the modules built against the matching headers.
+QEMU's `isa-applesmc` device supplies the `APP0001` ACPI device with a
+port-I/O SMC, and `-smbios` sets the Apple board and product strings the
+driver's DMI whitelist matches. The guest asserts that the ACPI device exists,
+that every module loads and unloads, and that the kernel logs no oops, warning
+or lockup.
+
+The emulated SMC holds six keys and has no `#KEY` count or key enumeration, so
+probe always fails with `-5`. `applesmc_t2` retries `#KEY` for about 30 seconds
+first. The test covers module loading on the real kernel, ACPI binding, the
+probe failure path and unload. It does not cover the T2 MMIO transport, the
+key set, the sysfs attributes or fan control, which need the hardware.
+
+A `kbuild-dir` other than `src/` loads its modules by retrying until no new
+module loads, so a module loaded before its dependency logs `Unknown symbol`
+once.
+
+| Kernel | Modules | Result |
+|---|---|---|
+| 7.0.14-17-pve | `applesmc_t2` from `src/` | pass; probe fails with `-5` after the `#KEY` retries |
 
 ## Target machine
 

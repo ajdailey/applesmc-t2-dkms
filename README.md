@@ -173,6 +173,7 @@ did before installation, including the stock driver's probe failure.
     scripts/test-build.sh                 # build against installed headers
     scripts/container-build.sh [kver]     # build against Proxmox headers, in docker
     scripts/container-test.sh [old] [new] [excluded] # install, upgrade, skip, failure, rollback
+    scripts/qemu-test.sh [kver] [kbuild-dir] # load and unload on the real kernel in QEMU
     scripts/generate-source.sh            # regenerate src/applesmc.c
     scripts/update-upstream.sh [commit]   # refresh the vendored upstream
 
