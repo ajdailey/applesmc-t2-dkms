@@ -23,7 +23,7 @@ and key names vary by model:
 | Attribute | Access | SMC key | Meaning |
 |---|---|---|---|
 | `fan1_input` | read | `F0Ac` | Current speed in RPM |
-| `fan1_min` | read | `F0Mn` | Minimum speed. The driver accepts a write, the SMC may reject it |
+| `fan1_min` | read, write | `F0Mn` | Minimum speed. The driver accepts a write, the SMC may reject it |
 | `fan1_max` | read | `F0Mx` | Maximum speed |
 | `fan1_safe` | read | `F0Sf` | Safe speed |
 | `fan1_output` | read, write | `F0Tg` | Target speed |
@@ -49,6 +49,25 @@ Observed on `Macmini8,1`, not T2 behavior in general:
   whether or not it measures one, and absent sensors read `-127000`. `TC7C` and
   `TC8C` are absent cores on a 6-core part, and `TA0V` does not read as a
   credible temperature.
+
+## Stable fan interface
+
+Userspace may rely on the following on kernels before 7.3, from package 0.1.0.
+A change to any row is a breaking change to this package. `N` counts from 1.
+Verified on `Macmini8,1` except where a row says otherwise.
+
+| Item | Contract |
+|---|---|
+| Location | The ACPI device directory, `/sys/bus/acpi/devices/APP0001:00`. It is the same directory as `hwmon*/device` for the hwmon device whose `device/name` is `applesmc` |
+| `fanN_manual` | `1` takes manual control and `0` returns the fan to firmware control. The driver writes only the low bit, so `2` selects firmware control. Defaults to 0 at boot |
+| `fanN_output` | Target speed in RPM, read and write. While `fanN_manual` is 0 the firmware sets its own target and overwrites a written value |
+| Target range | The driver rejects a `fanN_output` value of 16384 or more with `EINVAL` and does not clamp to `fanN_min` or `fanN_max`. The caller must clamp |
+| `fanN_input` | Current speed in RPM, read only |
+| `fanN_min`, `fanN_max` | Firmware minimum and maximum speed in RPM. Read them; do not write `fanN_min`. The driver exposes a write, the SMC on `Macmini8,1` rejects it with `EIO`, and whether another model accepts and retains the value is unverified |
+| Unload | A clean unload clears the manual flag on every fan. A panic or power loss does not, and the SMC keeps the last manual target |
+
+The package does not build for kernels from 7.3, as `docs/UPSTREAM.md`
+records, and this table does not apply to them.
 
 ## Fan control
 
