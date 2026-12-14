@@ -9,7 +9,7 @@ rest run on the target machine.
 |---|---|---|
 | `scripts/test-build.sh [kver]` | Compiles the module set for the kernel in the working tree against installed headers and fails on any diagnostic from the driver | make, gcc, headers |
 | `scripts/container-build.sh [kver]` | Compiles against a Proxmox kernel's headers with the compiler Proxmox used | docker, network |
-| `scripts/container-test.sh [old] [new] [7.3-kver]` | The DKMS lifecycle: install, kernel upgrade, crossing to 7.3, build failure, rollback | docker, network |
+| `scripts/container-test.sh [old] [new] [7.3-kver]` | The DKMS lifecycle: install, kernel upgrade, crossing to 7.3 through the real kernel package, build failure inside its postinst and recovery, rollback | docker, network |
 | `scripts/qemu-test.sh [kver] [kbuild-dir]` | Boots the Proxmox kernel in QEMU and loads, binds and unloads the modules against an emulated SMC | docker, network, `/dev/kvm` for speed |
 
 `scripts/test-build.sh` treats a compiler diagnostic naming a file in `src/` or
@@ -35,7 +35,8 @@ What it asserts, and why each case exists:
 | The stock `applesmc.ko` is byte-identical before and after | `dkms install --force` moves a same-named in-tree module into `/var/lib/dkms/<pkg>/original_module/`, taking a Proxmox-owned file out of the kernel tree |
 | `dkms autoinstall` builds and installs for a newly added kernel | The kernel-upgrade path is an acceptance criterion, not an assumption |
 | The previous kernel still verifies after the upgrade | A rebuild for a new kernel must not disturb an existing one |
-| `dkms autoinstall` for a 7.3 kernel installs the three macsmc modules and no `applesmc_t2`, and the 7.0 kernels get no macsmc module | One package selects the module set per kernel; a wrong branch in `dkms.conf` builds the wrong source and fails the kernel postinst |
+| Installing `proxmox-kernel-<7.3-kver>` configures it, generates its initramfs and installs the three macsmc modules and no `applesmc_t2`, and the 7.0 kernels get no macsmc module | One package selects the module set per kernel; a wrong branch in `dkms.conf` builds the wrong source and fails the kernel postinst |
+| With the macsmc source broken, installing that kernel package fails, leaves it `iF` with no initramfs, and `scripts/uninstall.sh` then `dpkg --configure -a` configures it | A failed build stops the kernel's postinst hooks; the documented recovery must hold |
 | A source that cannot compile installs nothing | A failed build must leave the host booting a stock kernel |
 | Rollback removes every module from every kernel, the blacklist and the DKMS state | Removal has to return the host to stock behavior without a kernel reinstall |
 
@@ -66,7 +67,8 @@ once.
 ## Target machine
 
 These need a T2 Mac running Proxmox. The values recorded so far come from
-`Macmini8,1` on 7.0.14. None of them has run on a 7.3 kernel; `On a 7.3
+`Macmini8,1` on 7.0.14. On 7.3.8-1-pve, install, first load and read-only
+telemetry have run on the same machine; the fan cases have not. `On a 7.3
 kernel` lists what differs there.
 
 ### Install and module resolution
@@ -178,7 +180,9 @@ Rollback must not need a kernel or Proxmox reinstall.
 The cases above apply with these differences:
 
 - `verify.sh` reports `macsmc_core`, `macsmc_acpi` and `macsmc_hwmon`. Load
-  with `modprobe -a macsmc_acpi macsmc_hwmon`.
+  with `modprobe -a macsmc_acpi macsmc_hwmon`, then confirm
+  `/sys/module/macsmc_hwmon/parameters/fan_control` reads `N` before a
+  read-only test: a file from another package can set it.
 - Locate the hwmon device by `hwmon*/name` reading `macsmc_hwmon`, not by
   `device/name`.
 - Temperatures come from the driver's key table. Compare the labeled keys

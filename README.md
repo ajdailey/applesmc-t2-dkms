@@ -73,13 +73,14 @@ module version 0.1.0:
 | Fan control returned to firmware on module unload | verified |
 
 From 7.3 the macsmc modules build against `proxmox-headers-7.3.8-1-pve` with
-no driver warnings, and load and unload on that kernel in QEMU against an
-emulated SMC. They have not run on T2 hardware: probe over MMIO, telemetry, fan
-control and the restore on unload are all unverified on 7.3.
+no driver warnings. On `Macmini8,1` under 7.3.8-1-pve, DKMS builds and installs
+them, `macsmc_acpi` probes the SMC over MMIO, and `macsmc_hwmon` reports
+temperature, power, current and fan speed. Fan writes and the restore on unload
+are unverified on 7.3.
 
 Install, kernel upgrade including the crossing to 7.3, build failure and
-rollback are verified in a container against real Proxmox headers, and the
-modules build against these kernels:
+rollback are verified in a container against real Proxmox kernel and headers
+packages, and the modules build against these kernels:
 
 | Kernel | Headers | Compiler | Result |
 |---|---|---|---|
@@ -90,14 +91,15 @@ modules build against these kernels:
 | 7.3.8-1-pve | `proxmox-headers-7.3.8-1-pve` 7.3.8-1 | gcc 14.2.0 | macsmc set builds, no driver warnings |
 
 Not validated: an automatic DKMS rebuild across a live Proxmox kernel upgrade,
-any 7.3 kernel on hardware, and any T2 Mac other than `Macmini8,1`.
+fan control on a 7.3 kernel on hardware, and any T2 Mac other than
+`Macmini8,1`.
 
 ## Supported kernels
 
 | Kernel | Module set | Tested |
 |---|---|---|
 | Before 7.3 | `applesmc_t2` | On hardware with 7.0.14 |
-| 7.3 and later, no upper bound | macsmc | Build and QEMU load with 7.3.8 |
+| 7.3 and later, no upper bound | macsmc | On hardware with 7.3.8, read-only |
 
 Linux 7.3 removes the ACPI driver interface the AppleSMC series binds through,
 so `dkms.conf` switches to the macsmc set there. A later kernel that breaks the
@@ -165,12 +167,14 @@ messages expected at load.
 `apt full-upgrade` installs a new kernel and its headers, and DKMS builds the
 module set for that kernel during the kernel package's configuration, including
 the switch to the macsmc set at 7.3. No manual step is needed.
-This path is verified in a container against real Proxmox headers, not across a
-live kernel upgrade on hardware.
+This path is verified in a container with the real Proxmox 7.3 kernel and
+headers packages, not across a live kernel upgrade on hardware.
 
-If the build fails against a new kernel, DKMS reports the failure, nothing is
-installed for that kernel, and it boots normally with the stock module and no
-SMC support. Other kernels keep their working modules.
+If the build fails against a new kernel, the kernel package's configuration
+fails: that kernel gets no initramfs and no boot entry, apt reports the error
+on every run, and the host keeps booting the previous kernel. Recover with
+`sudo scripts/uninstall.sh` followed by `sudo dpkg --configure -a`.
+`docs/DESIGN.md` has the detail.
 
 ## Uninstall
 
@@ -186,7 +190,7 @@ did before installation, including the stock driver's probe failure.
   `fanN_manual` before 7.3, `fanN_target` from 7.3, in a different sysfs
   directory. A fan controller configured on one line needs reconfiguring on
   the other.
-- The 7.3 set is unverified on hardware.
+- Fan writes and the restore on unload are unverified on 7.3 hardware.
 - The AppleSMC series carries a battery charge limiter, which has no effect on
   a desktop Mac.
 

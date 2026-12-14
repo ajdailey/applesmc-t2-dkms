@@ -33,9 +33,10 @@ building for. The file branches on it:
 One registered package therefore covers both lines, and `apt full-upgrade`
 across the 7.3 boundary needs no reinstall: `dkms autoinstall` builds whichever
 set the new kernel needs. There is no `BUILD_EXCLUSIVE_KERNEL`; the two
-branches together cover every kernel. `is_macsmc_kernel` in `scripts/lib.sh`
-repeats the regular expression for the helper scripts, so a change to the
-split goes into both files.
+branches together cover every kernel, so a kernel that breaks the macsmc build
+fails its package configuration (`Failure behavior`). `is_macsmc_kernel` in
+`scripts/lib.sh` repeats the regular expression for the helper scripts, so a
+change to the split goes into both files.
 
 The 7.3 headers need `libdw.so.1` at build time (`docs/UPSTREAM.md`).
 `scripts/install.sh` refuses to install without it on any kernel, because the
@@ -114,26 +115,32 @@ hwmon device appears.
 
 ## Failure behavior
 
-A build that fails against a new kernel fails in the kernel package's postinst,
-where DKMS reports it:
+A build that fails against a new kernel fails the `proxmox-kernel-<kver>`
+postinst. `/etc/kernel/postinst.d/dkms` exits 1 after DKMS reports:
 
     Autoinstall on <kver> failed for module(s) applesmc-t2(10).
     Error! One or more modules failed to install during autoinstall.
 
-Nothing is installed for that kernel, the stock module remains the only
-`applesmc` in its tree, and the kernel boots normally without SMC support.
-Installations for other kernels are untouched, so booting the previous kernel
-restores the module. Measured in a container by corrupting the staged source
-and running `dkms autoinstall` for a second kernel.
+- `run-parts` stops at that hook, so `initramfs-tools` and the boot-loader
+  update do not run: the new kernel has no initramfs and no boot entry.
+- dpkg leaves `proxmox-kernel-<kver>` half-configured (`iF`), and every later
+  apt run reports the error until it is resolved.
+- The host keeps booting the previous kernel, whose modules are untouched.
 
-A 7.3 or later kernel fails the same way if the macsmc set stops building
-against it, or if `libdw.so.1` is missing.
+Recovery: run `scripts/uninstall.sh`, then `dpkg --configure -a`, which
+completes the kernel's configuration without this package. Install a release
+that builds against the kernel afterward.
+
+Measured in a container with the real `proxmox-kernel-7.3.8-1-pve` package and
+deliberately broken macsmc source. A 7.3 or later kernel fails the same way if
+`libdw.so.1` is missing. The headers package runs no DKMS hook.
 
 ## Upgrade path
 
     apt full-upgrade
         -> proxmox-kernel-<new> and proxmox-headers-<new> install
-        -> dkms autoinstall builds the module set for <new> against its headers
+        -> the proxmox-kernel-<new> postinst runs /etc/kernel/postinst.d/dkms:
+           dkms autoinstall builds the module set for <new> against its headers
         -> /lib/modules/<new>/updates/dkms/applesmc_t2.ko         (before 7.3)
            /lib/modules/<new>/updates/dkms/macsmc-*.ko            (7.3 and later)
         -> reboot into the new kernel

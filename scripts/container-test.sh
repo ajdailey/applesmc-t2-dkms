@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Exercise the DKMS lifecycle in a container against real Proxmox headers:
 # missing libdw, stale release, install, kernel upgrade, crossing to the 7.3
-# module set, build failure, rollback. Needs docker and network. Nothing here
+# module set through the real kernel package, a build failure inside that
+# package's postinst and its recovery, rollback. Needs docker and network. Nothing here
 # touches the host.
 # Usage: container-test.sh [old-kver] [new-kver] [7.3-kver]
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -15,7 +16,8 @@ step 1/2 "fetching headers"
 deb_old=$(fetch_pve_headers "$old")
 deb_new=$(fetch_pve_headers "$new")
 deb_x73=$(fetch_pve_headers "$x73")
-info "$(basename "$deb_old"), $(basename "$deb_new"), $(basename "$deb_x73")"
+deb_k73=$(fetch_pve_kernel "$x73")
+info "$(basename "$deb_old"), $(basename "$deb_new"), $(basename "$deb_x73"), $(basename "$deb_k73")"
 
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/repo"
@@ -23,6 +25,7 @@ cp -r "$REPO"/{dkms.conf,Makefile,src,src-macsmc,scripts,conf} "$work/repo/"
 cp "$deb_old" "$work/old.deb"
 cp "$deb_new" "$work/new.deb"
 cp "$deb_x73" "$work/x73.deb"
+cp "$deb_k73" "$work/k73.deb"
 
 # The body runs inside the container. Keep it in a file: an unescaped quote
 # inside docker run -c ends the string and the rest is silently dropped.
@@ -31,7 +34,7 @@ cat > "$work/run.sh" <<'INNER'
 set -e
 export DEBIAN_FRONTEND=noninteractive
 apt-get -qq update >/dev/null
-apt-get -qq install -y build-essential bc kmod libelf-dev dkms openssl >/dev/null
+apt-get -qq install -y build-essential bc kmod libelf-dev dkms openssl initramfs-tools >/dev/null
 cp -r /in/repo /work && cd /work
 dpkg -i /in/old.deb >/dev/null 2>&1 || apt-get -qq -f install -y >/dev/null
 
@@ -50,6 +53,7 @@ mk_tree() {
     depmod -a "$1" 2>/dev/null
 }
 stock_sha() { sha256sum "/lib/modules/$1/kernel/drivers/hwmon/$STOCK.ko" | cut -d' ' -f1; }
+pkg_state() { dpkg-query -W -f='${db:Status-Abbrev}' "proxmox-kernel-$X73" | tr -d ' '; }
 
 mk_tree "$OLD"
 before=$(stock_sha "$OLD")
@@ -92,13 +96,17 @@ dkms autoinstall -k "$NEW" 2>&1 | grep -E 'Autoinstall|Installing'
 ./scripts/verify.sh "$NEW" | grep -E '^\[(PASS|FAIL)\]'
 echo "[PASS] $(./scripts/verify.sh "$OLD" | grep -cE '^\[PASS\]') checks still pass on $OLD"
 
-echo; echo "### kernel upgrade across 7.3 to $X73 ###"
+# The real kernel package: its postinst runs /etc/kernel/postinst.d/dkms, then
+# initramfs-tools. The headers package runs no hook.
+echo; echo "### kernel upgrade across 7.3 to $X73, real kernel package ###"
 dpkg -i /in/x73.deb >/dev/null 2>&1 || apt-get -qq -f install -y >/dev/null
-mk_tree "$X73"
-if ! out=$(dkms autoinstall -k "$X73" 2>&1); then
-    echo "$out"; echo "[FAIL] autoinstall failed for $X73"; exit 1
+if ! out=$(dpkg -i /in/k73.deb 2>&1); then
+    echo "$out"; echo "[FAIL] proxmox-kernel-$X73 did not configure"; exit 1
 fi
 grep -E 'Autoinstall|Installing' <<<"$out"
+[ "$(pkg_state)" = ii ] && [ -e "/boot/initrd.img-$X73" ] \
+    && echo "[PASS] proxmox-kernel-$X73 configured and its initramfs generated" \
+    || { echo "[FAIL] proxmox-kernel-$X73 state $(pkg_state)"; exit 1; }
 ./scripts/verify.sh "$X73" | grep -E '^\[(PASS|FAIL)\]'
 [ -e "/lib/modules/$X73/updates/dkms/applesmc_t2.ko" ] \
     && { echo "[FAIL] applesmc_t2 installed for $X73"; exit 1; } \
@@ -109,6 +117,24 @@ grep -E 'Autoinstall|Installing' <<<"$out"
 for m in macsmc_acpi macsmc_hwmon; do
     echo "[INFO] $m alias: $(modinfo -k "$X73" -F alias "$m" | head -1)"
 done
+
+echo; echo "### a module build that fails inside the kernel postinst ###"
+echo 'static int broken(void) { return no_such_kernel_symbol(); }' \
+    >> "/usr/src/$PKG-$VER/src-macsmc/macsmc-core.c"
+dkms remove -m "$PKG" -v "$VER" -k "$X73" >/dev/null
+rm "/boot/initrd.img-$X73"
+if out=$(dpkg -i /in/k73.deb 2>&1); then
+    echo "$out"; echo "[FAIL] dpkg succeeded with a broken build"; exit 1
+fi
+grep -q 'postinst.d/dkms exited with return code 1' <<<"$out" \
+    && [ "$(pkg_state)" = iF ] && [ ! -e "/boot/initrd.img-$X73" ] \
+    && echo "[PASS] proxmox-kernel-$X73 left half-configured, no initramfs" \
+    || { echo "$out"; echo "[FAIL] state $(pkg_state)"; exit 1; }
+./scripts/uninstall.sh "$X73" >/dev/null
+dpkg --configure -a >/dev/null 2>&1 \
+    && [ "$(pkg_state)" = ii ] && [ -e "/boot/initrd.img-$X73" ] \
+    && echo "[PASS] uninstall.sh then dpkg --configure -a recovers" \
+    || { echo "[FAIL] recovery left state $(pkg_state)"; exit 1; }
 
 echo; echo "### a kernel the source cannot build against ###"
 ./scripts/uninstall.sh "$NEW" >/dev/null
@@ -141,7 +167,7 @@ chmod +x "$work/run.sh"
 
 step 2/2 "running the lifecycle in debian:$PVE_SUITE"
 docker run --rm -v "$work":/in:ro -w /tmp \
-    -e OLD="$old" -e NEW="$new" -e X73="$x73" -e STOCK="$STOCK_MODULE" -e PKG="$PKG_NAME" \
+    -e OLD="$old" -e NEW="$new" -e X73="$x73" -e STOCK="$STOCK_MODULE" -e PKG="$PKG_NAME" -e VER="$PKG_VERSION" \
     "debian:$PVE_SUITE" bash /in/run.sh
 
 success "lifecycle passed"

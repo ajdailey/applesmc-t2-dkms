@@ -110,8 +110,17 @@ deprecation notice refers to the legacy hwmon registration the driver uses.
 ## Linux 7.3 and later
 
 This section is read from the driver source at the pinned t2linux revision.
-The modules build against `proxmox-headers-7.3.8-1-pve` and load and unload on
-that kernel in QEMU. Nothing in this section is verified on T2 hardware.
+Probe and read-only telemetry are verified on `Macmini8,1` under 7.3.8-1-pve.
+Fan writes, the unload restore and resume are not.
+
+Observed on `Macmini8,1`, 7.3.8-1-pve, idle:
+
+- 20 `temp`, 36 `power` and 7 `curr` channels, and one fan with `fan1_input`,
+  `fan1_label`, `fan1_min`, `fan1_max` and `fan1_target`. `fan1_input` read
+  1696 to 1698 RPM against a target of 1700.
+- `TC0F`, `CPU PECI Die Filtered`, read 67.4 C while `coretemp` reported a
+  package temperature of 40 to 47 C. `TA0V`, the ambient virtual sensor, read
+  12.6 C. Whether either is a scaling defect is unverified.
 
 ### Locating the macsmc device
 
@@ -157,9 +166,11 @@ telemetry only. To opt in, add a file under `/etc/modprobe.d/` containing:
 
     options macsmc_hwmon fan_control=1
 
-then reload `macsmc_hwmon` or reboot. The parameter is declared unsafe: setting
-it logs `Setting dangerous option fan_control - tainting kernel` and sets taint
-flag `U`.
+then reload `macsmc_hwmon` or reboot. The parameter is declared unsafe: passing
+it with any value, `fan_control=0` included, logs `Setting dangerous option
+fan_control - tainting kernel` and sets taint flag `U`. Measured on 7.3.8-1-pve.
+Another package's file under `/etc/modprobe.d/` can set the parameter, so read
+it back before a test that must not write.
 
 Read `/sys/module/macsmc_hwmon/parameters/fan_control` (`Y` or `N`) to learn
 whether writes are enabled. The file mode of `fanN_target` does not tell:
@@ -185,8 +196,13 @@ From source, not verified on hardware. `N` counts from 1.
 
 ### Kernel log on 7.3 and later
 
-Each of the three modules logs `module verification failed: signature and/or
-required key missing - tainting kernel` for the reason given under `Kernel log
-at load`. With `fan_control=1`, the unsafe-parameter notice above follows.
+The first module to load logs `module verification failed: signature and/or
+required key missing - tainting kernel`, for the reason given under `Kernel log
+at load`; the kernel prints it once per boot. A successful probe logs the key
+count, here from `Macmini8,1`:
+
+    macsmc-acpi APP0001:00: Successfully Initialized (653 keys First key: #KEY (0x234b4559) Last key: pmFC (0x706d4643))
+
+When `fan_control` is passed, the unsafe-parameter notice above follows.
 `macsmc_hwmon` uses the current hwmon registration, so no deprecation notice
 appears.
