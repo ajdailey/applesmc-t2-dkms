@@ -110,8 +110,8 @@ deprecation notice refers to the legacy hwmon registration the driver uses.
 ## Linux 7.3 and later
 
 This section is read from the driver source at the pinned t2linux revision.
-Probe and read-only telemetry are verified on `Macmini8,1` under 7.3.8-1-pve.
-Fan writes, the unload restore and resume are not.
+Probe, telemetry, fan writes and the unload restore are verified on
+`Macmini8,1` under 7.3.8-1-pve. Resume is not.
 
 Observed on `Macmini8,1`, 7.3.8-1-pve, idle:
 
@@ -181,7 +181,8 @@ key, on an SMC without the `FS! ` bitmask key, has a read-only `fanN_target`.
 
 ### Fan interface on 7.3 and later
 
-From source, not verified on hardware. `N` counts from 1.
+From source, verified on `Macmini8,1` under 7.3.8-1-pve except the
+re-entry and resume rows. `N` counts from 1.
 
 | Item | Behavior |
 |---|---|

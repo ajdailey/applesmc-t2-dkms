@@ -107,7 +107,7 @@ after the series:
 | Patch | Reason |
 |---|---|
 | `patches/0001-applesmc-restore-automatic-fan-control-on-remove.patch` | `applesmc_remove` does not clear the manual fan flag. Unloading the module with a fan in manual mode leaves the SMC holding that target with no driver able to change it. |
-| `patches-macsmc/0001-macsmc-hwmon-restore-automatic-fan-control-on-remove.patch` | `macsmc_hwmon` has no remove callback, with the same result. The patch adds one that writes 0 to each fan's mode key, or clears each fan's bit of `FS! `, on x86. Not verified on hardware: in QEMU the probe fails, so the callback never runs. |
+| `patches-macsmc/0001-macsmc-hwmon-restore-automatic-fan-control-on-remove.patch` | `macsmc_hwmon` has no remove callback, with the same result. The patch adds one that writes 0 to each fan's mode key, or clears each fan's bit of `FS! `, on x86. Verified on `Macmini8,1` under 7.3.8-1-pve: unloaded at a 4400 RPM target, the fan returns to the firmware's 1700 RPM target. |
 
 Local patches live in `patches/` and `patches-macsmc/` rather than under
 `upstream/`, which `scripts/update-upstream.sh` empties on every refresh.

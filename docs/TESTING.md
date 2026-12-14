@@ -67,9 +67,9 @@ once.
 ## Target machine
 
 These need a T2 Mac running Proxmox. The values recorded so far come from
-`Macmini8,1` on 7.0.14. On 7.3.8-1-pve, install, first load and read-only
-telemetry have run on the same machine; the fan cases have not. `On a 7.3
-kernel` lists what differs there.
+`Macmini8,1` on 7.0.14. On 7.3.8-1-pve, install, first load, telemetry and
+the fan cases have run on the same machine. `On a 7.3 kernel` lists what
+differs there.
 
 ### Install and module resolution
 
@@ -188,7 +188,9 @@ The cases above apply with these differences:
 - Temperatures come from the driver's key table. Compare the labeled keys
   against the 7.0 readings recorded for the same machine.
 - Fan writes need `fan_control=1`. Without it, a write to `fanN_target` must
-  fail with `EOPNOTSUPP`.
+  fail with `EOPNOTSUPP`. With it, `fanN_min` and `fanN_max` are accepted, a
+  value outside them or 1 fails with `EINVAL`, and 0 returns the fan to
+  firmware control at once, `fanN_target` reading the firmware target.
 - Restore on unload: with a target set, unload `macsmc_hwmon`. The fan must
   return to firmware control, which shows as `fanN_target` following the
   firmware target again after reload. No attribute reports the mode directly.

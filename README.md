@@ -75,8 +75,9 @@ module version 0.1.0:
 From 7.3 the macsmc modules build against `proxmox-headers-7.3.8-1-pve` with
 no driver warnings. On `Macmini8,1` under 7.3.8-1-pve, DKMS builds and installs
 them, `macsmc_acpi` probes the SMC over MMIO, and `macsmc_hwmon` reports
-temperature, power, current and fan speed. Fan writes and the restore on unload
-are unverified on 7.3.
+temperature, power, current and fan speed. Target RPM control with
+`fan_control=1`, the release to firmware control and the restore on unload are
+verified on the same machine. Restore after suspend is unverified.
 
 Install, kernel upgrade including the crossing to 7.3, build failure and
 rollback are verified in a container against real Proxmox kernel and headers
@@ -91,15 +92,14 @@ packages, and the modules build against these kernels:
 | 7.3.8-1-pve | `proxmox-headers-7.3.8-1-pve` 7.3.8-1 | gcc 14.2.0 | macsmc set builds, no driver warnings |
 
 Not validated: an automatic DKMS rebuild across a live Proxmox kernel upgrade,
-fan control on a 7.3 kernel on hardware, and any T2 Mac other than
-`Macmini8,1`.
+and any T2 Mac other than `Macmini8,1`.
 
 ## Supported kernels
 
 | Kernel | Module set | Tested |
 |---|---|---|
 | Before 7.3 | `applesmc_t2` | On hardware with 7.0.14 |
-| 7.3 and later, no upper bound | macsmc | On hardware with 7.3.8, read-only |
+| 7.3 and later, no upper bound | macsmc | On hardware with 7.3.8 |
 
 Linux 7.3 removes the ACPI driver interface the AppleSMC series binds through,
 so `dkms.conf` switches to the macsmc set there. A later kernel that breaks the
@@ -190,7 +190,6 @@ did before installation, including the stock driver's probe failure.
   `fanN_manual` before 7.3, `fanN_target` from 7.3, in a different sysfs
   directory. A fan controller configured on one line needs reconfiguring on
   the other.
-- Fan writes and the restore on unload are unverified on 7.3 hardware.
 - The AppleSMC series carries a battery charge limiter, which has no effect on
   a desktop Mac.
 
