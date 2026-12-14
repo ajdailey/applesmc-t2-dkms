@@ -43,6 +43,14 @@ for m in $modules; do
         fail "$m vermagic $vermagic does not match $kver"
         rc=1
     fi
+
+    version=$(modinfo -k "$kver" -F version "$m" 2>/dev/null || true)
+    if [ "$version" = "$PKG_VERSION" ]; then
+        pass "$m version $version"
+    else
+        fail "$m version '$version', expected $PKG_VERSION from this checkout"
+        rc=1
+    fi
 done
 
 # DKMS moves an in-tree module of the same name into original_module and

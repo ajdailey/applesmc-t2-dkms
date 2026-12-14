@@ -46,6 +46,13 @@ first 7.3 build runs unattended inside a kernel package's configuration.
 headers ship the Apple Silicon `include/linux/mfd/macsmc.h`, which would
 otherwise win over the patched copy.
 
+Every module carries `PACKAGE_VERSION` from `dkms.conf` as its `modinfo`
+version. The top-level `Makefile` reads it and passes it to kbuild, and each
+Kbuild file force-includes `module-version.h`, which defines the `.modinfo`
+entry without any include, so the generated sources and their include order
+stay unchanged. A build that does not pass the version, such as
+`scripts/qemu-test.sh`, produces modules with no version.
+
 ## Module naming
 
 The module is built as `applesmc_t2`, not `applesmc`. `src/Makefile` renames it

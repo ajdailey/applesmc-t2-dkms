@@ -28,7 +28,7 @@ for m in $(modules_for "$kver"); do
     [ -f "$ko" ] || ko="$REPO/$srcdir/$m.ko"
     [ -f "$ko" ] || { fail "no $m.ko in $srcdir"; exit 1; }
     info "modinfo $(basename "$ko"):"
-    modinfo "$ko" | grep -E '^(vermagic|depends|license|description|name):'
+    modinfo "$ko" | grep -E '^(version|vermagic|depends|license|description|name):'
 done
 
 pass "built clean for $kver"

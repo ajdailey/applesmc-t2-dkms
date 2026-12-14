@@ -78,7 +78,7 @@ differs there.
     scripts/verify.sh
 
 `verify.sh` must report the module under `updates/dkms/`, a vermagic matching
-the running kernel, the stock module still in `kernel/drivers/hwmon/` and not
+the running kernel, a version matching this checkout's `dkms.conf`, the stock module still in `kernel/drivers/hwmon/` and not
 archived by DKMS, and the blacklist in place. Once the module is loaded it also
 reports the ACPI device. It exits non-zero otherwise.
 

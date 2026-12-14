@@ -4,9 +4,11 @@ KVER ?= $(shell uname -r)
 KDIR ?= /lib/modules/$(KVER)/build
 SRC  ?= src
 MDIR := $(CURDIR)/$(SRC)
+# PACKAGE_VERSION from dkms.conf, recorded as each module's version.
+APPLESMC_T2_VERSION ?= $(shell sed -n 's/^PACKAGE_VERSION="\(.*\)"$$/\1/p' $(CURDIR)/dkms.conf)
 
 all modules:
-	$(MAKE) -C $(KDIR) M=$(MDIR) modules
+	$(MAKE) -C $(KDIR) M=$(MDIR) APPLESMC_T2_VERSION=$(APPLESMC_T2_VERSION) modules
 
 clean:
 	$(MAKE) -C $(KDIR) M=$(MDIR) clean

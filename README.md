@@ -142,8 +142,8 @@ It refuses while any version of the package is registered; run
 
     scripts/verify.sh [kernel-release]
 
-Reports the DKMS status, the resolved path and vermagic of each module in the
-kernel's set, that the stock
+Reports the DKMS status, the resolved path, vermagic and version of each module
+in the kernel's set, that the stock
 module is in the kernel tree and has not been archived by DKMS, that the
 blacklist is in place, and the ACPI device when the module is loaded. Exits
 non-zero if any of those is wrong.
@@ -204,6 +204,7 @@ installation, including the stock driver's probe failure.
 |---|---|
 | `src/applesmc.c` | Generated driver source, before 7.3. Do not edit |
 | `src/Makefile` | Kbuild file that renames the module to `applesmc_t2` |
+| `src/module-version.h`, `src-macsmc/module-version.h` | Package version as module info, force-included by each Kbuild file |
 | `src-macsmc/` | Generated macsmc sources and headers, 7.3 and later, plus their Kbuild file. Do not edit the sources |
 | `upstream/` | Pinned Linux base files, the t2linux patch series for both sets, checksums |
 | `patches/`, `patches-macsmc/` | Local patches, applied after the t2linux series of each set |
