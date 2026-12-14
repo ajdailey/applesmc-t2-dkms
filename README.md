@@ -81,7 +81,9 @@ verified on the same machine. Restore after suspend is unverified.
 
 Install, kernel upgrade including the crossing to 7.3, build failure and
 rollback are verified in a container against real Proxmox kernel and headers
-packages, and the modules build against these kernels:
+packages. A kernel upgrade to 7.0.14-33-pve, a build failure inside that
+kernel's postinst with its recovery, and rollback are verified on
+`Macmini8,1`. The modules build against these kernels:
 
 | Kernel | Headers | Compiler | Result |
 |---|---|---|---|
@@ -91,8 +93,8 @@ packages, and the modules build against these kernels:
 | 7.0.0-31-generic | `linux-headers-7.0.0-31-generic` | gcc 13.3.0 | builds, no driver warnings |
 | 7.3.8-1-pve | `proxmox-headers-7.3.8-1-pve` 7.3.8-1 | gcc 14.2.0 | macsmc set builds, no driver warnings |
 
-Not validated: an automatic DKMS rebuild across a live Proxmox kernel upgrade,
-and any T2 Mac other than `Macmini8,1`.
+Not validated: a live upgrade across 7.3 on hardware, and any T2 Mac other
+than `Macmini8,1`.
 
 ## Supported kernels
 
@@ -167,8 +169,8 @@ messages expected at load.
 `apt full-upgrade` installs a new kernel and its headers, and DKMS builds the
 module set for that kernel during the kernel package's configuration, including
 the switch to the macsmc set at 7.3. No manual step is needed.
-This path is verified in a container with the real Proxmox 7.3 kernel and
-headers packages, not across a live kernel upgrade on hardware.
+This path is verified on hardware for an upgrade within 7.0 and in a container
+for the crossing to 7.3.
 
 If the build fails against a new kernel, the kernel package's configuration
 fails: that kernel gets no initramfs and no boot entry, apt reports the error

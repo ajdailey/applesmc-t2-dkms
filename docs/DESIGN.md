@@ -132,7 +132,9 @@ completes the kernel's configuration without this package. Install a release
 that builds against the kernel afterward.
 
 Measured in a container with the real `proxmox-kernel-7.3.8-1-pve` package and
-deliberately broken macsmc source. A 7.3 or later kernel fails the same way if
+deliberately broken macsmc source, and on `Macmini8,1` with
+`proxmox-kernel-7.0.14-33-pve-signed` and broken `src/applesmc.c`, where the
+host booted its default kernel afterward. A 7.3 or later kernel fails the same way if
 `libdw.so.1` is missing. The headers package runs no DKMS hook.
 
 ## Upgrade path

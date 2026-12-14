@@ -67,8 +67,9 @@ once.
 ## Target machine
 
 These need a T2 Mac running Proxmox. The values recorded so far come from
-`Macmini8,1` on 7.0.14. On 7.3.8-1-pve, install, first load, telemetry and
-the fan cases have run on the same machine. `On a 7.3 kernel` lists what
+`Macmini8,1` on 7.0.14, including the kernel upgrade, build failure and
+rollback cases. On 7.3.8-1-pve, install, first load, telemetry and the fan
+cases have run on the same machine. `On a 7.3 kernel` lists what
 differs there.
 
 ### Install and module resolution
@@ -163,6 +164,20 @@ DKMS must build against the new headers during the kernel package's
 configuration. After rebooting into the new kernel, `scripts/verify.sh` must
 pass and the SMC must probe. The previous kernel must still work when booted.
 
+### Build failure
+
+Use an installed kernel that is not the running or default one. Append a call
+to an undefined function to the staged source under `/usr/src/applesmc-t2-<ver>/`,
+run `dkms remove -m applesmc-t2 -v <ver> -k <kver>`, then
+`apt install --reinstall proxmox-kernel-<kver>`. Expected:
+
+- `/etc/kernel/postinst.d/dkms exited with return code 1` and a non-zero apt
+  exit.
+- `dpkg -l` shows the kernel package `iF`, and the initrd mtime is unchanged.
+- `scripts/uninstall.sh` then `dpkg --configure -a` returns the package to `ii`
+  and regenerates the initrd.
+- The host boots its default kernel. Reinstall with a clean source afterward.
+
 ### Rollback
 
     scripts/uninstall.sh
@@ -173,7 +188,9 @@ this package:
 
     applesmc applesmc.768: probe with driver applesmc failed with error -5
 
-Rollback must not need a kernel or Proxmox reinstall.
+Rollback must not need a kernel or Proxmox reinstall. A userspace fan
+controller that drives the module fails to start after the reboot, and the fan
+stays under firmware control.
 
 ### On a 7.3 kernel
 
