@@ -182,15 +182,20 @@ run `dkms remove -m applesmc-t2 -v <ver> -k <kver>`, then
 
     scripts/uninstall.sh
 
-Then reboot and confirm the host matches its original state: the stock module
+It must report each loaded module as unloaded. The fan attributes disappear
+with the module, so to confirm the fan fell back to firmware control, reload
+the module before any fan controller starts: `fan1_manual` must read 0 and
+`fan1_input` sit near the firmware target. An open attribute file does not hold
+the module, so it does not trigger the busy warning. Then reboot
+and confirm the host matches its original state: the stock module
 resolves from `kernel/drivers/hwmon/`, and it fails probe as it does without
 this package:
 
     applesmc applesmc.768: probe with driver applesmc failed with error -5
 
 Rollback must not need a kernel or Proxmox reinstall. A userspace fan
-controller that drives the module fails to start after the reboot, and the fan
-stays under firmware control.
+controller that drives the module loses its attributes at the unload and fails
+to start after the reboot; the fan stays under firmware control.
 
 ### On a 7.3 kernel
 

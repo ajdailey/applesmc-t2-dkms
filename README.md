@@ -182,9 +182,12 @@ on every run, and the host keeps booting the previous kernel. Recover with
 
     sudo scripts/uninstall.sh
 
-Removes every registered version, the staged sources and the blacklist, then
-confirms the stock module resolves again and no module of either set remains. After a reboot the host behaves as it
-did before installation, including the stock driver's probe failure.
+Unloads the loaded module set, which returns the fans to firmware control and
+cuts off any fan controller driving them. Then removes every registered
+version, the staged sources and the blacklist, and confirms the stock module
+resolves again and no module of either set remains. A busy module stays loaded
+until reboot, with a warning. After a reboot the host behaves as it did before
+installation, including the stock driver's probe failure.
 
 ## Known limitations
 
